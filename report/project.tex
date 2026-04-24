@@ -48,7 +48,7 @@
 Spontaneous adverse reaction databases are important post-market drug safety resources, but their reports are sparse, heterogeneous, and often involve multiple drugs, indications, and clinical outcomes.
 We study whether latent variable modeling can compress these complex report-level patterns into useful ``phenotypes'' for predicting whether a Canada Vigilance adverse reaction report is labeled serious.
 Our pipeline converts the relational Canada Vigilance data into report-level features, compares missing-data strategies for patient covariates, trains sparse raw-feature baselines, and fits a mixture of independent Bernoulli distributions using expectation-maximization.
-The learned posterior mixture responsibilities are then used as low-dimensional latent features for downstream seriousness prediction.
+The learned posterior mixture responsibilities are then used as low-dimensional latent features for downstream severity prediction.
 On a stratified 50,000-report sample, the best validation-selected raw baseline was logistic regression with kNN imputation, reaching 0.8467 validation accuracy and 0.8608 test accuracy; the best validation-selected latent model used 16 mixture components and reached 0.7037 test accuracy, so the latent phenotypes were more useful for interpretation than for improving predictive accuracy.
 \end{abstract}
 
@@ -63,9 +63,9 @@ Each report may contain demographics, metadata, drugs, adverse reactions, indica
 This relational structure creates a high-dimensional sparse feature space, while many patient measurements such as weight and height are missing.
 
 Our project asks a report-level prediction question:
-can latent phenotypes learned from sparse adverse reaction reports improve prediction of whether a report is serious?
-We formulate the target as binary classification, where the positive class is a report labeled \emph{Serious} and the negative class is a report labeled \emph{Not Serious}.
-The central modeling hypothesis is that reports may belong to a small number of unobserved clinical or reporting patterns.
+can latent phenotypes learned from sparse adverse reaction reports improve prediction of whether a report is considered serious?
+We formulate the target task as binary classification, where the positive class is a report labeled \emph{Serious} and the negative class is a report labeled \emph{Not Serious}.
+Our central hypothesis is that reports may belong to a small number of unobserved clinical or reporting patterns.
 If these latent classes capture meaningful co-occurrences among drugs, reactions, indications, and patient/report attributes, then the latent representation may generalize better than raw sparse features alone.
 
 Our contribution is an end-to-end experimental pipeline that aggregates Canada Vigilance relational tables into report-level features, compares missing-data strategies, benchmarks raw-feature classifiers against a Bernoulli-mixture latent representation, and inspects whether the learned components form interpretable adverse-event profiles.
@@ -79,7 +79,7 @@ These methods flag safety signals, but usually focus on marginal associations ra
 Latent variable methods provide a different way to summarize adverse event data.
 \citet{noren2021} use consensus clustering to identify adverse event profiles, while \citet{nevin2017} use latent class modeling to identify a neuropsychiatric syndrome class associated with mefloquine.
 Related latent class analyses have grouped patient characteristics and adverse event patterns for neuraminidase inhibitors \citep{okada2022} and psychiatric medication reports during pregnancy \citep{anzai2020}.
-These studies motivate our mixture model, but our objective differs: we test whether learned latent phenotypes help predict report seriousness.
+These studies motivate our mixture model, but our objective differs: we test whether learned latent phenotypes help predict report severity.
 
 Missing data are another central issue.
 Simple mean imputation is easy, but can wash out local structure.
@@ -122,7 +122,7 @@ In the 50,000-report sample, height was missing for 87.90\% of reports, weight f
 \subsection{Raw-feature baselines}
 
 We first train classifiers directly on the engineered report-level features.
-These baselines answer whether seriousness can be predicted without latent representation learning.
+These baselines answer whether severity can be predicted without latent representation learning.
 We use logistic regression and complement naive Bayes.
 Logistic regression is a strong linear baseline for sparse data and provides a natural reference for downstream classification.
 Complement naive Bayes is included because it is simple, efficient, and often effective for sparse count-like features.
@@ -174,7 +174,7 @@ We choose the number of components $K$ using validation performance and held-out
 
 \subsection{Experimental questions}
 
-The experiments answer three questions: which missing-data strategy works best, how well raw engineered features predict seriousness, and whether Bernoulli-mixture phenotypes improve generalization relative to raw-feature baselines.
+The experiments answer three questions: which missing-data strategy works best, how well raw engineered features predict severity, and whether Bernoulli-mixture phenotypes improve generalization relative to raw-feature baselines.
 
 \subsection{Evaluation metrics}
 
@@ -264,7 +264,7 @@ Second, it assumes conditional independence among features given the latent phen
 Third, spontaneous reports are observational and subject to reporting bias, duplicates, incomplete patient information, and confounding by indication, so prediction performance is not causal evidence about drug safety.
 Finally, using only frequent high-cardinality terms may miss rare but clinically important adverse events.
 
-Empirically, the simple Bernoulli mixture did not improve seriousness prediction.
+Empirically, the simple Bernoulli mixture did not improve severity prediction.
 The raw logistic-regression classifier retained much more information from the sparse engineered features, while the latent representation compressed reports into a small number of broad phenotypes.
 This makes the mixture more convincing as an exploratory phenotype-discovery tool than as a replacement for direct supervised learning in this dataset.
 
@@ -273,7 +273,7 @@ Future work could use mixed-membership or non-Bernoulli observation models, stro
 \section{Conclusion}
 
 We developed a report-level machine learning pipeline for Canada Vigilance reports and used it to compare raw sparse classifiers with Bernoulli-mixture latent phenotype features.
-The central empirical takeaway is that latent phenotypes produce interpretable summaries of adverse-reaction report structure, but raw sparse logistic regression remains stronger for seriousness prediction on the final experimental sample.
+The central empirical takeaway is that latent phenotypes produce interpretable summaries of adverse-reaction report structure, but raw sparse logistic regression remains stronger for severity  prediction on the final experimental sample.
 
 \printbibliography
 
