@@ -23,7 +23,7 @@
 \usepackage{hyperref}
 \usepackage{url}
 
-\usepackage[style=authoryear,maxbibnames=30,natbib]{biblatex}
+\usepackage[style=authoryear,maxbibnames=30,maxcitenames=2,mincitenames=1,natbib]{biblatex}
 \addbibresource{refs.bib}
 \renewbibmacro{in:}{}
 \DeclareDelimFormat{nameyeardelim}{\addspace}
@@ -49,7 +49,7 @@ Spontaneous adverse reaction databases are important post-market drug safety res
 We study whether latent variable modeling can compress these complex report-level patterns into useful ``phenotypes'' for predicting whether a Canada Vigilance adverse reaction report is labeled serious.
 Our pipeline converts the relational Canada Vigilance data into report-level features, compares missing-data strategies for patient covariates, trains sparse raw-feature baselines, and fits a mixture of independent Bernoulli distributions using expectation-maximization.
 The learned posterior mixture responsibilities are then used as low-dimensional latent features for downstream severity prediction.
-On a stratified 50,000-report sample, the best validation-selected raw baseline was logistic regression with kNN imputation, reaching 0.8467 validation accuracy and 0.8608 test accuracy; the best validation-selected latent model used 16 mixture components and reached 0.7037 test accuracy, so the latent phenotypes were more useful for interpretation than for improving predictive accuracy.
+On a stratified 50,000-report sample, logistic regression with kNN imputation reached 84.67\% validation accuracy and 86.08\% test accuracy, while the selected 16-component latent model reached 70.37\% test accuracy; therefore, the learned latent phenotypes did not improve predictive accuracy for severity prediction and were instead more useful for downstream model and feature interpretation.
 \end{abstract}
 
 \section{Introduction}
@@ -193,7 +193,7 @@ For the latent generative model, we use average held-out log-likelihood as a sec
     Quantity & Value \\
     \midrule
     Number of reports used & 50,000 \\
-    Serious report share & 0.6836 \\
+    Serious report share & 68.36\% \\
     Mean drugs per report & 4.4631 \\
     Mean reactions per report & 3.9074 \\
     Mean active ingredients per report & 16.7293 \\
@@ -210,9 +210,9 @@ For the latent generative model, we use average held-out log-likelihood as a sec
     \toprule
     Model & Missing-data strategy & Validation accuracy & Test accuracy \\
     \midrule
-    Logistic regression & kNN & 0.8467 & 0.8608 \\
-    Complement naive Bayes & drop & 0.7222 & 0.7349 \\
-    Latent logistic regression & $K=16$, kNN & 0.7047 & 0.7037 \\
+    Logistic regression & kNN & 84.67\% & 86.08\% \\
+    Complement naive Bayes & drop & 72.22\% & 73.49\% \\
+    Latent logistic regression & $K=16$, kNN & 70.47\% & 70.37\% \\
     \bottomrule
   \end{tabular}
 \end{table}
@@ -239,10 +239,10 @@ Reports are structurally rich, with an average of 4.46 drugs and 3.91 reactions 
 kNN imputation gave the best logistic-regression validation accuracy, but the differences among kNN, dropping height and weight, and mean imputation were very small.
 
 \Cref{tab:model-results} shows that raw sparse logistic regression was strongest.
-With kNN imputation, it reached 0.8467 validation accuracy and 0.8608 test accuracy; mean-imputed logistic regression had slightly higher test accuracy, 0.8612, but was not selected by validation.
-Complement naive Bayes was weaker, reaching 0.7349 test accuracy under its best validation-selected strategy.
+With kNN imputation, it reached 84.67\% validation accuracy and 86.08\% test accuracy; mean-imputed logistic regression had slightly higher test accuracy, 86.12\%, but was not selected by validation.
+Complement naive Bayes was weaker, reaching 73.49\% test accuracy under its best validation-selected strategy.
 For the latent pipeline, validation selected $K=16$ mixture components.
-This model improved over the majority-class rate, but reached only 0.7037 test accuracy, far below raw logistic regression.
+This model improved over the majority-class rate, but reached only 70.37\% test accuracy, far below raw logistic regression.
 For this selected $K=16$ mixture, the average validation log-likelihood was $-36.0317$ and the average test log-likelihood was $-35.8324$.
 The EM curve in \cref{fig:em-curve} increases monotonically after initialization, which is consistent with a correctly implemented EM optimization, and \cref{fig:k-sweep} shows that adding components improves held-out accuracy only modestly.
 
@@ -273,7 +273,7 @@ Future work could use mixed-membership or non-Bernoulli observation models, stro
 \section{Conclusion}
 
 We developed a report-level machine learning pipeline for Canada Vigilance reports and used it to compare raw sparse classifiers with Bernoulli-mixture latent phenotype features.
-The central empirical takeaway is that latent phenotypes produce interpretable summaries of adverse-reaction report structure, but raw sparse logistic regression remains stronger for severity  prediction on the final experimental sample.
+The central empirical takeaway is that latent phenotypes produce interpretable summaries of adverse-reaction report structure, but raw sparse logistic regression remains stronger for severity prediction on the final experimental sample.
 
 \printbibliography
 
