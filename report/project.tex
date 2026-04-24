@@ -1,0 +1,280 @@
+\documentclass{article}
+
+\usepackage{project_440_550}
+% Please submit it as is here, with line numbers.
+% If you'd like a "less draft"-looking version for your website or something after:
+%     \usepackage[final]{project_440_550}   % keeps the footer but kills line numbers,
+%     \usepackage[preprint]{project_440_550}   % removes both
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+
+\usepackage[USenglish]{babel}
+\usepackage{csquotes}
+
+\usepackage{amsmath}
+\usepackage{amsfonts}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\graphicspath{{figures/}{report/figures/}}
+\usepackage{microtype}
+\usepackage{nicefrac}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage{url}
+
+\usepackage[style=authoryear,maxbibnames=30,maxcitenames=2,mincitenames=1,natbib]{biblatex}
+\addbibresource{refs.bib}
+\renewbibmacro{in:}{}
+\DeclareDelimFormat{nameyeardelim}{\addspace}
+\DeclareNameAlias{sortname}{given-family}
+
+\usepackage[capitalize,noabbrev]{cleveref}
+
+\title{Latent Phenotypes for Adverse Drug Report Risk Prediction}
+
+\author{%
+  Jessie Shang\\
+  \texttt{jyshang@student.ubc.ca}
+  \And
+  Owen Wang\\
+  \texttt{owenw02@student.ubc.ca}
+}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Spontaneous adverse reaction databases are important post-market drug safety resources, but their reports are sparse, heterogeneous, and often involve multiple drugs, indications, and clinical outcomes.
+We study whether latent variable modeling can compress these complex report-level patterns into useful ``phenotypes'' for predicting whether a Canada Vigilance adverse reaction report is labeled serious.
+Our pipeline converts the relational Canada Vigilance data into report-level features, compares missing-data strategies for patient covariates, trains sparse raw-feature baselines, and fits a mixture of independent Bernoulli distributions using expectation-maximization.
+The learned posterior mixture responsibilities are then used as low-dimensional latent features for downstream severity prediction.
+On a stratified 50,000-report sample, logistic regression with kNN imputation reached 84.67\% validation accuracy and 86.08\% test accuracy, while the selected 16-component latent model reached 70.37\% test accuracy; therefore, the learned latent phenotypes did not improve predictive accuracy for severity prediction and were instead more useful for downstream model and feature interpretation.
+\end{abstract}
+
+\section{Introduction}
+
+Post-market pharmacovigilance aims to identify harmful patterns in drug safety data after products have entered widespread clinical use.
+This setting is difficult for machine learning because spontaneous reports are noisy, incomplete, and shaped by heterogeneous reporting behavior from health professionals, consumers, manufacturers, and other sources.
+Early detection of serious adverse outcomes can guide regulatory review, labeling changes, and clinical risk communication.
+
+We use the Canada Vigilance Adverse Reaction Online Database, a public Health Canada repository of suspected adverse reaction reports \citep{healthcanada_cv}.
+Each report may contain demographics, metadata, drugs, adverse reactions, indications, and active ingredient mappings.
+This relational structure creates a high-dimensional sparse feature space, while many patient measurements such as weight and height are missing.
+
+Our project asks a report-level prediction question:
+can latent phenotypes learned from sparse adverse reaction reports improve prediction of whether a report is considered serious?
+We formulate the target task as binary classification, where the positive class is a report labeled \emph{Serious} and the negative class is a report labeled \emph{Not Serious}.
+Our central hypothesis is that reports may belong to a small number of unobserved clinical or reporting patterns.
+If these latent classes capture meaningful co-occurrences among drugs, reactions, indications, and patient/report attributes, then the latent representation may generalize better than raw sparse features alone.
+
+Our contribution is an end-to-end experimental pipeline that aggregates Canada Vigilance relational tables into report-level features, compares missing-data strategies, benchmarks raw-feature classifiers against a Bernoulli-mixture latent representation, and inspects whether the learned components form interpretable adverse-event profiles.
+
+\section{Related Work}
+
+Classical pharmacovigilance often focuses on signal detection: identifying drug-event pairs or combinations that occur more often than expected.
+\citet{bate2009} review quantitative signal detection methods, and \citet{szarfman2002} describe screening algorithms for higher-than-expected drug-event combinations in spontaneous reports.
+These methods flag safety signals, but usually focus on marginal associations rather than report-level prediction with multiple drugs, reactions, and patient/report covariates.
+
+Latent variable methods provide a different way to summarize adverse event data.
+\citet{noren2021} use consensus clustering to identify adverse event profiles, while \citet{nevin2017} use latent class modeling to identify a neuropsychiatric syndrome class associated with mefloquine.
+Related latent class analyses have grouped patient characteristics and adverse event patterns for neuraminidase inhibitors \citep{okada2022} and psychiatric medication reports during pregnancy \citep{anzai2020}.
+These studies motivate our mixture model, but our objective differs: we test whether learned latent phenotypes help predict report severity.
+
+Missing data are another central issue.
+Simple mean imputation is easy, but can wash out local structure.
+\citet{troyanskaya2001} show that k-nearest-neighbor imputation can outperform simple imputation in sparse biological datasets, so we treat imputation strategy as an empirical choice.
+
+Canada Vigilance has also been studied as a data engineering challenge: \citet{chalabianloo2025} standardize medication names in Canadian adverse drug reaction data, while \citet{sharma2020} study herbal adverse event identification from spontaneous reporting systems.
+Our work is complementary because we ask whether available relational fields can be compressed into predictive latent phenotypes.
+
+\section{Data and Preprocessing}
+
+\subsection{Source tables}
+
+The dataset consists of Canada Vigilance text files \citep{healthcanada_cv}.
+We use \texttt{reports.txt} for report metadata, patient covariates, and seriousness labels; \texttt{report\_drug.txt} for drug products and roles; \texttt{reactions.txt} for MedDRA preferred terms and system organ classes; \texttt{report\_drug\_indication.txt} for indication terms; and \texttt{drug\_product\_ingredients.txt} for active ingredient mappings.
+We restrict supervision to reports labeled \emph{Serious} or \emph{Not Serious}, code seriousness as a binary target, and use stratified train/validation/test splits.
+The validation set chooses preprocessing and model hyperparameters; the test set is reserved for the final comparison.
+
+\subsection{Report-level feature construction}
+
+Each report is converted into one feature vector by aggregating the relational tables.
+Numeric features are age, weight, and height; categorical features are gender, report type, reporter type, and source.
+Count features summarize drugs, drug roles, reactions, system organ classes, indications, and active ingredients.
+
+To represent high-cardinality clinical content without using every possible term, we include binary indicators for the most frequent active ingredients, reaction preferred terms, and indications.
+This truncation keeps the design matrix sparse and computationally manageable while preserving common signal-bearing terms.
+The final experimental run used a stratified sample of 50,000 reports, of which 68.36\% were serious.
+We kept the 60 most frequent active ingredients, 50 most frequent reaction preferred terms, and 30 most frequent indications.
+With kNN imputation, the raw supervised design matrix contained 177 engineered features; the Bernoulli mixture used 218 binary features after bucketizing patient and count variables.
+
+\subsection{Missing patient covariates}
+
+Weight and height are heavily missing in Canada Vigilance, and age is also incomplete for some reports.
+We compare mean imputation, kNN imputation, and dropping the heavily missing weight and height variables while retaining age with mean imputation.
+The imputer is fit only on the training split and then applied to validation and test splits, avoiding leakage from held-out data.
+Numeric features are max-absolute scaled before being passed to the raw-feature classifiers.
+In the 50,000-report sample, height was missing for 87.90\% of reports, weight for 76.67\%, and age for 18.27\%.
+
+\section{Methods}
+
+\subsection{Raw-feature baselines}
+
+We first train classifiers directly on the engineered report-level features.
+These baselines answer whether severity can be predicted without latent representation learning.
+We use logistic regression and complement naive Bayes.
+Logistic regression is a strong linear baseline for sparse data and provides a natural reference for downstream classification.
+Complement naive Bayes is included because it is simple, efficient, and often effective for sparse count-like features.
+The baselines are trained under each missing-data strategy, and the best strategy is chosen by validation accuracy for the logistic regression baseline.
+
+\subsection{Bernoulli mixture model}
+
+Our latent phenotype model is a mixture of independent Bernoulli distributions.
+Because the generative model expects binary observations, we use binary indicators directly and discretize numeric/count features into bucket indicators.
+
+Let $x_i \in \{0,1\}^D$ be the binary feature vector for report $i$, and let $z_i \in \{1,\dots,K\}$ be an unobserved latent phenotype.
+The model is
+\[
+    p(z_i = k) = \pi_k,
+    \qquad
+    p(x_i \mid z_i = k) = \prod_{d=1}^{D} \theta_{kd}^{x_{id}} (1-\theta_{kd})^{1-x_{id}} ,
+\]
+where $\pi_k$ is the mixture weight and $\theta_{kd}$ is the probability that feature $d$ is active in component $k$.
+The marginal likelihood is
+\[
+    p(x_i) = \sum_{k=1}^{K} \pi_k
+    \prod_{d=1}^{D} \theta_{kd}^{x_{id}} (1-\theta_{kd})^{1-x_{id}} .
+\]
+
+We fit the model using expectation-maximization.
+In the E-step, we compute posterior responsibilities
+\[
+    r_{ik}
+    =
+    p(z_i=k \mid x_i)
+    =
+    \frac{\pi_k p(x_i \mid z_i=k)}
+    {\sum_{\ell=1}^{K} \pi_\ell p(x_i \mid z_i=\ell)} .
+\]
+In the M-step, we update $\pi_k$ and $\theta_{kd}$ using responsibility-weighted counts with additive smoothing.
+We monitor average log-likelihood because EM should not decrease the training likelihood except for small numerical effects.
+
+\subsection{Latent-feature classifier}
+
+After fitting the mixture, we use each report's posterior responsibility vector
+\[
+    r_i = (r_{i1}, \dots, r_{iK})
+\]
+as a low-dimensional phenotype representation and train logistic regression on these $K$-dimensional vectors.
+This isolates the latent representation because the downstream classifier sees only phenotype memberships, not the full raw feature vector.
+We choose the number of components $K$ using validation performance and held-out log-likelihood.
+
+\section{Experiments}
+
+\subsection{Experimental questions}
+
+The experiments answer three questions: which missing-data strategy works best, how well raw engineered features predict severity, and whether Bernoulli-mixture phenotypes improve generalization relative to raw-feature baselines.
+
+\subsection{Evaluation metrics}
+
+For the supervised seriousness prediction task, we report validation and test accuracy.
+Accuracy is sufficient for a first comparison because the target is binary and the proposal emphasized test error and accuracy; precision, recall, F1, and ROC-AUC would be useful extensions.
+For the latent generative model, we use average held-out log-likelihood as a secondary model-selection diagnostic.
+
+\subsection{Result tables and figures}
+
+\begin{table}
+  \caption{Dataset summary for the final 50,000-report experimental sample.}
+  \label{tab:data-summary}
+  \centering
+  \begin{tabular}{lr}
+    \toprule
+    Quantity & Value \\
+    \midrule
+    Number of reports used & 50,000 \\
+    Serious report share & 68.36\% \\
+    Mean drugs per report & 4.4631 \\
+    Mean reactions per report & 3.9074 \\
+    Mean active ingredients per report & 16.7293 \\
+    Number of engineered features & 177 raw; 218 binary \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{table}
+  \caption{Validation and test performance. Logistic regression is shown with the validation-selected missing-data strategy; complement naive Bayes is shown with its own best validation strategy.}
+  \label{tab:model-results}
+  \centering
+  \begin{tabular}{lccc}
+    \toprule
+    Model & Missing-data strategy & Validation accuracy & Test accuracy \\
+    \midrule
+    Logistic regression & kNN & 84.67\% & 86.08\% \\
+    Complement naive Bayes & drop & 72.22\% & 73.49\% \\
+    Latent logistic regression & $K=16$, kNN & 70.47\% & 70.37\% \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}
+  \centering
+  \includegraphics[width=0.75\linewidth]{em_curve.png}
+  \caption{Average training log-likelihood across EM iterations for the selected Bernoulli mixture model.}
+  \label{fig:em-curve}
+\end{figure}
+
+\begin{figure}
+  \centering
+  \includegraphics[width=0.75\linewidth]{k_sweep.png}
+  \caption{Latent-feature classification performance as the number of mixture components varies.}
+  \label{fig:k-sweep}
+\end{figure}
+
+\section{Results}
+
+The final dataset summary is shown in \cref{tab:data-summary}.
+The sample is imbalanced toward serious reports: 68.36\% of the 50,000 reports are serious.
+Reports are structurally rich, with an average of 4.46 drugs and 3.91 reactions per report, while patient measurements are incomplete: height is missing in 87.90\%, weight in 76.67\%, and age in 18.27\%.
+kNN imputation gave the best logistic-regression validation accuracy, but the differences among kNN, dropping height and weight, and mean imputation were very small.
+
+\Cref{tab:model-results} shows that raw sparse logistic regression was strongest.
+With kNN imputation, it reached 84.67\% validation accuracy and 86.08\% test accuracy; mean-imputed logistic regression had slightly higher test accuracy, 86.12\%, but was not selected by validation.
+Complement naive Bayes was weaker, reaching 73.49\% test accuracy under its best validation-selected strategy.
+For the latent pipeline, validation selected $K=16$ mixture components.
+This model improved over the majority-class rate, but reached only 70.37\% test accuracy, far below raw logistic regression.
+For this selected $K=16$ mixture, the average validation log-likelihood was $-36.0317$ and the average test log-likelihood was $-35.8324$.
+The EM curve in \cref{fig:em-curve} increases monotonically after initialization, which is consistent with a correctly implemented EM optimization, and \cref{fig:k-sweep} shows that adding components improves held-out accuracy only modestly.
+
+The selected components were interpretable but often reflected reporting structure and medication-name variants more than sharply separated clinical syndromes.
+Some components captured report complexity, such as reports with six or more reactions, four to five reactions with multiple suspect drugs, or four or more drugs and seven or more active ingredients.
+Others corresponded to ingredient families including aspirin or acetylsalicylic-acid variants, infliximab, adalimumab or biosimilar/blinded-adalimumab variants, and levothyroxine.
+The high probabilities for zero interacting drugs across most components suggest that the mixture learned common reporting defaults as well as clinically meaningful co-occurrence patterns.
+Thus, the latent model is useful for exploratory summaries, but its responsibility vectors do not preserve enough discriminative information to beat raw sparse features.
+
+\section{Discussion}
+
+This project evaluates whether latent variable modeling is useful for compressing sparse pharmacovigilance reports into lower-dimensional phenotypes.
+Its main strength is that it addresses the relational, high-dimensional nature of spontaneous adverse reaction data by learning co-occurrence patterns across drug roles, active ingredients, reactions, indications, and metadata.
+The posterior responsibilities are also interpretable because each report is represented by a distribution over inspectable phenotypes.
+
+The approach also has limitations.
+First, the Bernoulli mixture requires binary inputs, so continuous covariates and count features must be bucketized, discarding information.
+Second, it assumes conditional independence among features given the latent phenotype, which is unlikely to hold exactly.
+Third, spontaneous reports are observational and subject to reporting bias, duplicates, incomplete patient information, and confounding by indication, so prediction performance is not causal evidence about drug safety.
+Finally, using only frequent high-cardinality terms may miss rare but clinically important adverse events.
+
+Empirically, the simple Bernoulli mixture did not improve severity prediction.
+The raw logistic-regression classifier retained much more information from the sparse engineered features, while the latent representation compressed reports into a small number of broad phenotypes.
+This makes the mixture more convincing as an exploratory phenotype-discovery tool than as a replacement for direct supervised learning in this dataset.
+
+Future work could use mixed-membership or non-Bernoulli observation models, stronger medication normalization and deduplication, repeated random splits, calibration metrics, and clinically meaningful subgroup analyses.
+
+\section{Conclusion}
+
+We developed a report-level machine learning pipeline for Canada Vigilance reports and used it to compare raw sparse classifiers with Bernoulli-mixture latent phenotype features.
+The central empirical takeaway is that latent phenotypes produce interpretable summaries of adverse-reaction report structure, but raw sparse logistic regression remains stronger for severity prediction on the final experimental sample.
+
+\printbibliography
+
+\end{document}
